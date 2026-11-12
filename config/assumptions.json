@@ -1,0 +1,37 @@
+{
+  "assumption_set_id": "chicago-2025-v1",
+  "random_seed": 42,
+  "quality": {
+    "min_trip_miles": 0.01,
+    "min_trip_seconds": 1,
+    "max_speed_mph": 100.0,
+    "min_weather_join_rate": 0.0
+  },
+  "deadhead": {
+    "baseline_ratio": 0.40,
+    "baseline_low": 0.30,
+    "baseline_high": 0.50,
+    "density_elasticity": 0.20,
+    "weather_adjustment": 0.04,
+    "draws": 500,
+    "citation": "Henao & Marshall (2019), Transportation, Denver study; approximately 40.8% of vehicle miles without passengers. Transferability to Chicago is unverified."
+  },
+  "fleet_mix": {
+    "gasoline": 0.80,
+    "hybrid": 0.15,
+    "ev": 0.05
+  },
+  "pooling": {
+    "max_wait_minutes": 15,
+    "max_detour_ratio": 0.20,
+    "adoption_levels": [0.25, 0.50, 0.75],
+    "shared_miles_reduction": 0.35
+  },
+  "limitations": [
+    "Deadhead mileage is unobserved and cannot be validated with the supplied trip data.",
+    "The Denver deadhead estimate may not transfer to Chicago or the supplied period.",
+    "Fifteen-minute timestamps and zone-level locations limit pooling-match precision.",
+    "Emission factors are fleet averages and exclude vehicle manufacture and battery lifecycle emissions."
+  ]
+}
+

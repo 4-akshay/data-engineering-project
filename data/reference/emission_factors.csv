@@ -1,0 +1,5 @@
+factor_version,vehicle_type,g_co2_per_mile,source,source_year,notes
+2025-v1,gasoline,400.0,EPA Greenhouse Gas Emissions from a Typical Passenger Vehicle,2024,Tailpipe average; configurable reference value
+2025-v1,hybrid,250.0,EPA Fuel Economy assumptions,2024,Representative fleet-average tailpipe value
+2025-v1,ev,100.0,EPA eGRID-based electricity assumption,2023,Grid-based operational emissions; configurable region proxy
+
