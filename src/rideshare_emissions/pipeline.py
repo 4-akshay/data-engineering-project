@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import shutil
 from datetime import UTC, datetime
 from pathlib import Path
@@ -15,6 +16,8 @@ from sklearn.preprocessing import StandardScaler
 
 from .config import Paths, ensure_directories, load_assumptions
 from .pooling import adoption_savings, simulate_pooling
+
+logger = logging.getLogger(__name__)
 
 CANONICAL_ALIASES = {
     "trip_id": ["trip_id"],
@@ -58,6 +61,16 @@ def ingest_local_csv(source: Path, paths: Paths | None = None) -> int:
     paths = paths or Paths()
     ensure_directories(paths)
     frame = pd.read_csv(source, low_memory=False)
+    frame.columns = (
+        frame.columns.astype(str)
+        .str.strip()
+        .str.lower()
+        .str.replace(r"[^a-z0-9]+", "_", regex=True)
+        .str.strip("_")
+    )
+    duplicate_columns = frame.columns[frame.columns.duplicated()].unique().tolist()
+    if duplicate_columns:
+        raise ValueError(f"CSV has duplicate columns after name normalization: {duplicate_columns}")
     timestamp_name = next(
         (name for name in CANONICAL_ALIASES["trip_start_timestamp"] if name in frame.columns), None
     )
@@ -81,16 +94,33 @@ def ingest_local_csv(source: Path, paths: Paths | None = None) -> int:
     return len(frame)
 
 
-def ingest_socrata_month(
-    dataset_id: str, month: str, paths: Paths | None = None, limit: int = 50000
+def ingest_socrata_range(
+    dataset_id: str,
+    start_date: str,
+    end_date: str,
+    paths: Paths | None = None,
+    limit: int = 50000,
 ) -> int:
-    """Pull one month from Chicago Socrata using bounded, paginated `$where` filters."""
+    """Pull an inclusive date range from Chicago Socrata with paginated `$where` filters."""
     import requests
 
     paths = paths or Paths()
-    start = pd.Timestamp(f"{month}-01")
-    end = start + pd.offsets.MonthBegin(1)
+    start_day = datetime.strptime(start_date, "%Y-%m-%d").date()
+    end_day = datetime.strptime(end_date, "%Y-%m-%d").date()
+    if start_day.isoformat() != start_date or end_day.isoformat() != end_date:
+        raise ValueError("Dates must use YYYY-MM-DD format")
+    if end_day < start_day:
+        raise ValueError("End date must be on or after start date")
+    start = pd.Timestamp(start_day)
+    end = pd.Timestamp(end_day) + pd.Timedelta(days=1)
     url = f"https://data.cityofchicago.org/resource/{dataset_id}.json"
+    logger.info(
+        "Starting Socrata ingestion: dataset_id=%s date_range=%s..%s page_size=%d",
+        dataset_id,
+        start_date,
+        end_date,
+        limit,
+    )
     rows: list[dict[str, Any]] = []
     offset = 0
     while True:
@@ -107,15 +137,37 @@ def ingest_socrata_month(
         response.raise_for_status()
         page = response.json()
         rows.extend(page)
+        logger.info(
+            "Fetched Socrata page: offset=%d page_rows=%d total_rows=%d",
+            offset,
+            len(page),
+            len(rows),
+        )
         if len(page) < limit:
             break
         offset += limit
+    if not rows:
+        logger.info(
+            "No Socrata rows found: dataset_id=%s date_range=%s..%s",
+            dataset_id,
+            start_date,
+            end_date,
+        )
+        return 0
     staging = paths.data / "staging"
     staging.mkdir(parents=True, exist_ok=True)
-    csv_path = staging / f"socrata-{dataset_id}-{month}.csv"
+    csv_path = staging / f"socrata-{dataset_id}-{start_date}-to-{end_date}.csv"
     pd.DataFrame(rows).to_csv(csv_path, index=False)
     try:
-        return ingest_local_csv(csv_path, paths)
+        ingested_rows = ingest_local_csv(csv_path, paths)
+        logger.info(
+            "Socrata ingestion complete: dataset_id=%s date_range=%s..%s rows=%d",
+            dataset_id,
+            start_date,
+            end_date,
+            ingested_rows,
+        )
+        return ingested_rows
     finally:
         csv_path.unlink(missing_ok=True)
 

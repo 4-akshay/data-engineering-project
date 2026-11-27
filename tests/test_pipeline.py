@@ -1,10 +1,86 @@
+import logging
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
 from rideshare_emissions.config import Paths
-from rideshare_emissions.pipeline import build_lakehouse, ingest_local_csv
+from rideshare_emissions.pipeline import (
+    build_lakehouse,
+    ingest_local_csv,
+    ingest_socrata_range,
+)
 from rideshare_emissions.scenario import ScenarioEngine
+
+
+def test_local_csv_normalizes_display_style_column_names(tmp_path: Path):
+    source = tmp_path / "trips.csv"
+    pd.DataFrame(
+        {
+            "Trip ID": ["trip-1"],
+            "Trip Start Timestamp": ["2026-10-01 08:15:00"],
+            "Trip End Timestamp": ["2026-10-01 08:25:00"],
+            "Trip Seconds": [600],
+            "Trip Miles": [2.5],
+        }
+    ).to_csv(source, index=False)
+
+    paths = Paths(tmp_path / "project")
+    assert ingest_local_csv(source, paths) == 1
+
+    bronze_path = next(paths.bronze.glob("year=2026/month=10/trips-*.parquet"))
+    bronze = pd.read_parquet(bronze_path)
+    assert {"trip_id", "trip_start_timestamp", "trip_miles"}.issubset(bronze.columns)
+
+
+def test_socrata_ingestion_includes_both_range_dates(tmp_path: Path, monkeypatch, caplog):
+    caplog.set_level(logging.INFO, logger="rideshare_emissions.pipeline")
+    requested_params = []
+    api_rows = [
+        {"trip_id": "a", "trip_start_timestamp": "2026-10-01T00:00:00"},
+        {"trip_id": "b", "trip_start_timestamp": "2026-10-02T23:59:59"},
+    ]
+
+    class Response:
+        def __init__(self, rows):
+            self.rows = rows
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return self.rows
+
+    def fake_get(url, params, timeout):
+        requested_params.append(params)
+        offset = params["$offset"]
+        return Response(api_rows[offset : offset + params["$limit"]])
+
+    monkeypatch.setattr("requests.get", fake_get)
+    rows = ingest_socrata_range(
+        "dataset",
+        "2026-10-01",
+        "2026-10-02",
+        Paths(tmp_path),
+        limit=1,
+    )
+
+    assert rows == 2
+    assert requested_params[0]["$where"] == (
+        "trip_start_timestamp >= '2026-10-01T00:00:00' AND "
+        "trip_start_timestamp < '2026-10-03T00:00:00'"
+    )
+    assert [params["$offset"] for params in requested_params] == [0, 1, 2]
+    assert "Starting Socrata ingestion" in caplog.text
+    assert "Fetched Socrata page" in caplog.text
+    assert "Socrata ingestion complete" in caplog.text
+
+
+def test_socrata_ingestion_rejects_reversed_date_range(tmp_path: Path):
+    with pytest.raises(ValueError, match="End date"):
+        ingest_socrata_range(
+            "dataset", "2026-10-02", "2026-10-01", Paths(tmp_path)
+        )
 
 
 def test_pipeline_deduplicates_and_quality_gates(tmp_path: Path):

@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 from pathlib import Path
 
 from .config import Paths
 from .pipeline import (
     build_lakehouse,
     ingest_local_csv,
-    ingest_socrata_month,
+    ingest_socrata_range,
     ingest_weather_csv,
     ingest_zone_data,
 )
@@ -17,6 +18,10 @@ from .tracking import log_run
 
 
 def main() -> None:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
     parser = argparse.ArgumentParser(prog="rideshare")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -25,9 +30,10 @@ def main() -> None:
     run.add_argument("--weather", type=Path)
     run.add_argument("--config", type=Path)
 
-    ingest = subparsers.add_parser("ingest", help="Ingest one month from Socrata")
+    ingest = subparsers.add_parser("ingest", help="Ingest an inclusive date range from Socrata")
     ingest.add_argument("--dataset-id", default="6dvr-xwnh")
-    ingest.add_argument("--month", required=True, help="YYYY-MM")
+    ingest.add_argument("--start-date", required=True, help="First date to include (YYYY-MM-DD)")
+    ingest.add_argument("--end-date", required=True, help="Last date to include (YYYY-MM-DD)")
 
     build = subparsers.add_parser("build", help="Build silver/gold from bronze")
     build.add_argument("--config", type=Path)
@@ -52,8 +58,17 @@ def main() -> None:
         result = build_lakehouse(paths, args.config)
         print(json.dumps({"ingested_rows": rows, **result}, indent=2, default=str))
     elif args.command == "ingest":
-        rows = ingest_socrata_month(args.dataset_id, args.month, paths)
-        print(json.dumps({"ingested_rows": rows, "month": args.month}, indent=2))
+        rows = ingest_socrata_range(args.dataset_id, args.start_date, args.end_date, paths)
+        print(
+            json.dumps(
+                {
+                    "ingested_rows": rows,
+                    "start_date": args.start_date,
+                    "end_date": args.end_date,
+                },
+                indent=2,
+            )
+        )
     elif args.command == "build":
         print(json.dumps(build_lakehouse(paths, args.config), indent=2, default=str))
     elif args.command == "zones":

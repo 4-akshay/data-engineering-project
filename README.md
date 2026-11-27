@@ -11,7 +11,7 @@ and Streamlit.
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
-rideshare run --source chicago_rideshare.csv
+rideshare run --source data-october.csv
 uvicorn rideshare_emissions.api:app --reload
 ```
 
@@ -29,13 +29,13 @@ API documentation is available at `http://localhost:8000/docs`; the dashboard is
 
 ```powershell
 # End-to-end local build
-rideshare run --source chicago_rideshare.csv
+rideshare run --source data-october.csv
 
 # Optionally add observed hourly weather before the build
-rideshare run --source chicago_rideshare.csv --weather data/weather.csv
+rideshare run --source data-october.csv --weather data/weather.csv
 
-# Month-bounded Chicago Socrata ingestion ($where filter plus pagination)
-rideshare ingest --dataset-id 6dvr-xwnh --month 2025-01
+# Date-bounded Chicago Socrata ingestion ($where filter plus pagination)
+rideshare ingest --dataset-id 6dvr-xwnh --start-date 2026-10-01 --end-date 2026-10-02
 rideshare zones
 rideshare build
 

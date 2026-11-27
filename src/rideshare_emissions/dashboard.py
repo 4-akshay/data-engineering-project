@@ -16,7 +16,7 @@ try:
     engine = ScenarioEngine()
 except FileNotFoundError as exc:
     st.error(str(exc))
-    st.code("rideshare run --source chicago_rideshare.csv")
+    st.code("rideshare run --source data-october.csv")
     st.stop()
 
 with st.sidebar:
