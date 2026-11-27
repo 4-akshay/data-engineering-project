@@ -6,6 +6,7 @@ import logging
 from pathlib import Path
 
 from .config import Paths
+from .nama_yatri import build_nama_yatri_lakehouse, run_nama_yatri_pipeline
 from .pipeline import (
     build_lakehouse,
     ingest_local_csv,
@@ -29,6 +30,13 @@ def main() -> None:
     run.add_argument("--source", type=Path, required=True)
     run.add_argument("--weather", type=Path)
     run.add_argument("--config", type=Path)
+
+    nama_yatri = subparsers.add_parser(
+        "nama-yatri", help="Ingest and build analytics from a Namma Yatri aggregate CSV"
+    )
+    nama_yatri.add_argument("--source", type=Path, required=True)
+
+    subparsers.add_parser("nama-yatri-build", help="Rebuild Namma Yatri analytics from Bronze")
 
     ingest = subparsers.add_parser("ingest", help="Ingest an inclusive date range from Socrata")
     ingest.add_argument("--dataset-id", default="6dvr-xwnh")
@@ -57,6 +65,10 @@ def main() -> None:
             ingest_weather_csv(args.weather, paths)
         result = build_lakehouse(paths, args.config)
         print(json.dumps({"ingested_rows": rows, **result}, indent=2, default=str))
+    elif args.command == "nama-yatri":
+        print(json.dumps(run_nama_yatri_pipeline(args.source, paths), indent=2, default=str))
+    elif args.command == "nama-yatri-build":
+        print(json.dumps(build_nama_yatri_lakehouse(paths), indent=2, default=str))
     elif args.command == "ingest":
         rows = ingest_socrata_range(args.dataset_id, args.start_date, args.end_date, paths)
         print(

@@ -6,7 +6,7 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from .scenario import ScenarioEngine
+from rideshare_emissions.scenario import ScenarioEngine
 
 st.set_page_config(page_title="Chicago Ride-Hail Emissions", page_icon="🌱", layout="wide")
 st.title("Chicago ride-hail emissions")

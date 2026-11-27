@@ -8,6 +8,7 @@ data/bronze/
 data/silver/
 data/gold/
 data/manifests/
+data/nama_yatri/
 mlruns/
 *.duckdb
 .streamlit/secrets.toml

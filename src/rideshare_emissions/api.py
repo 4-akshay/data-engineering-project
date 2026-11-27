@@ -6,12 +6,13 @@ from fastapi import FastAPI, Query
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from .config import load_assumptions
+from .nama_yatri import read_nama_yatri_areas, read_nama_yatri_summary
 from .scenario import get_engine
 
 app = FastAPI(
-    title="Ride-Hail Emissions Scenario API",
+    title="Ride-Hail Analytics API",
     version="0.1.0",
-    description="Interval-based Chicago ride-hail emissions and pooling scenarios.",
+    description="Chicago ride-hail scenarios and Namma Yatri area-level trip analytics.",
 )
 
 
@@ -49,4 +50,17 @@ def zone_scenario(
         "zones": engine.by_zone(ev_share, pooling_adoption),
         "limitations": engine.assumptions["limitations"],
     }
+
+
+@app.get("/v1/nama-yatri/summary")
+def nama_yatri_summary() -> dict:
+    return read_nama_yatri_summary()
+
+
+@app.get("/v1/nama-yatri/areas")
+def nama_yatri_areas(
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+) -> dict:
+    areas = read_nama_yatri_areas(limit=limit)
+    return {"count": len(areas), "areas": areas}
 
