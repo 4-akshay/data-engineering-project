@@ -76,7 +76,7 @@ def ingest_local_csv(source: Path, paths: Paths | None = None) -> int:
     )
     if not timestamp_name:
         raise ValueError("Source has no recognized trip start timestamp")
-    timestamps = pd.to_datetime(frame[timestamp_name], errors="coerce")
+    timestamps = pd.to_datetime(frame[timestamp_name], format="mixed", errors="coerce")
     if timestamps.isna().any():
         raise ValueError(f"Source contains {int(timestamps.isna().sum())} invalid timestamps")
     frame["source_year"] = timestamps.dt.year.astype("int16")
@@ -251,7 +251,14 @@ def _canonical_frame(bronze_files: list[Path]) -> pd.DataFrame:
         canonical[target] = combined
     frame = pd.DataFrame(canonical)
     for column in ("trip_start_timestamp", "trip_end_timestamp"):
-        frame[column] = pd.to_datetime(frame[column], errors="coerce")
+        frame[column] = pd.to_datetime(frame[column], format="mixed", errors="coerce")
+    # Chicago display exports group thousands in trip durations, for example "1,000".
+    frame["trip_seconds"] = frame["trip_seconds"].replace(
+        {r"^([+-]?\d{1,3}),(\d{3})$": r"\1\2"}, regex=True
+    )
+    # The same exports prefix monetary values with a dollar sign.
+    for column in ("fare", "trip_total"):
+        frame[column] = frame[column].replace({r"^\$(?=\d)": ""}, regex=True)
     numeric = [
         "trip_seconds", "trip_miles", "pickup_census_tract", "dropoff_census_tract",
         "pickup_community_area", "dropoff_community_area", "fare", "trip_total",

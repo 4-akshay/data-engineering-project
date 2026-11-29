@@ -6,11 +6,35 @@ import pytest
 
 from rideshare_emissions.config import Paths
 from rideshare_emissions.pipeline import (
+    _canonical_frame,
     build_lakehouse,
     ingest_local_csv,
     ingest_socrata_range,
 )
 from rideshare_emissions.scenario import ScenarioEngine
+
+
+def test_canonical_frame_normalizes_chicago_display_exports(tmp_path: Path):
+    files = []
+    for name, day in (("old", "2025-01-25T00:00:00.000"), ("new", "10/02/2026 11:45:00 PM")):
+        path = tmp_path / f"{name}.parquet"
+        pd.DataFrame({
+            "trip_id": [name],
+            "trip_start_timestamp": [day],
+            "trip_end_timestamp": [day],
+            "trip_seconds": ["600" if name == "old" else "1,000"],
+            "fare": [10 if name == "old" else "$32.5"],
+            "trip_total": [12 if name == "old" else "$56.82"],
+        }).to_parquet(path, index=False)
+        files.append(path)
+
+    canonical = _canonical_frame(files).set_index("trip_id")
+    for column in ("trip_start_timestamp", "trip_end_timestamp"):
+        assert canonical.loc["old", column] == pd.Timestamp("2025-01-25")
+        assert canonical.loc["new", column] == pd.Timestamp("2026-10-02 23:45")
+    assert canonical["trip_seconds"].tolist() == [600, 1000]
+    assert canonical["fare"].tolist() == [10, 32.5]
+    assert canonical["trip_total"].tolist() == [12, 56.82]
 
 
 def test_local_csv_normalizes_display_style_column_names(tmp_path: Path):
